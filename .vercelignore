@@ -1,0 +1,5 @@
+schema.sql
+.claude/
+.mcp.json
+*.swp
+*.swo

@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Sugar Tracker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --font-sans: 'IBM Plex Sans', -apple-system, system-ui, sans-serif;
+    --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+    --bg:        #F4F5F3;
+    --surface-1: #FFFFFF;
+    --surface-2: #F1F2EF;
+    --border:    #E6E7E3;
+    --text-1:    #16181A;
+    --text-2:    #666A6E;
+    --text-3:    #9FA3A7;
+    --accent:    #2C6E7E;
+  }
+  html, body { margin: 0; padding: 0; font-family: var(--font-sans); background: #DDDFDB; }
+  * { box-sizing: border-box; -webkit-font-smoothing: antialiased; }
+  body { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 40px 20px; }
+  button { font-family: inherit; -webkit-tap-highlight-color: transparent; }
+  button:active { transform: scale(0.98); }
+  input { font-family: inherit; }
+  ::-webkit-scrollbar { width: 0; background: transparent; }
+
+  .device-inner { background: var(--bg); font-family: var(--font-sans); color: var(--text-1); height: 100%; overflow-y: auto; overflow-x: hidden; position: relative; }
+
+  /* Tab bar */
+  .tabbar {
+    position: absolute; bottom: 0; left: 0; right: 0; z-index: 30;
+    padding: 8px 16px 28px; background: rgba(255,255,255,0.82);
+    backdrop-filter: blur(16px) saturate(180%);
+    -webkit-backdrop-filter: blur(16px) saturate(180%);
+    border-top: 0.5px solid var(--border);
+    display: flex; justify-content: space-around; align-items: center;
+  }
+  .tab { background: transparent; border: none; padding: 6px 10px; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer; }
+  .tab-label { font-size: 10px; font-weight: 500; letter-spacing: 0.2px; }
+
+  /* Tweaks panel */
+  .tweaks-panel {
+    position: fixed; bottom: 16px; right: 16px; z-index: 1000;
+    width: 280px; background: #fff; border-radius: 16px;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.18), 0 0 0 1px rgba(0,0,0,0.06);
+    padding: 14px 16px 16px; font-family: var(--font-sans); font-size: 13px;
+  }
+  .tweaks-title { font-size: 13px; font-weight: 600; margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; }
+  .tweak-row { margin-bottom: 12px; }
+  .tweak-row label { font-size: 11px; font-weight: 500; color: #666; letter-spacing: 0.3px; text-transform: uppercase; display: block; margin-bottom: 6px; }
+  .tweak-row input[type=range] { width: 100%; }
+  .tweak-row .seg { display: flex; gap: 4px; padding: 3px; background: #F1F2EF; border-radius: 8px; }
+  .tweak-row .seg button { flex: 1; padding: 6px; border: none; border-radius: 6px; background: transparent; font-size: 12px; cursor: pointer; font-weight: 500; color: #666; }
+  .tweak-row .seg button.on { background: #fff; color: #16181A; box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+  .palette-swatches { display: flex; gap: 6px; }
+  .palette-swatches button { flex: 1; height: 32px; border-radius: 8px; border: 2px solid transparent; cursor: pointer; padding: 0; display: flex; overflow: hidden; }
+  .palette-swatches button.on { border-color: #16181A; }
+  .palette-swatches button span { flex: 1; }
+</style>
+</head>
+<body>
+
+<div id="root"></div>
+
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+
+<script src="config.js"></script>
+<script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+<script src="supabase.js"></script>
+
+<script type="text/babel" src="ios-frame.jsx"></script>
+<script type="text/babel" src="data.jsx"></script>
+<script type="text/babel" src="components.jsx"></script>
+<script type="text/babel" src="today.jsx"></script>
+<script type="text/babel" src="log.jsx"></script>
+<script type="text/babel" src="trends.jsx"></script>
+<script type="text/babel" src="settings.jsx"></script>
+<script type="text/babel" src="signin.jsx"></script>
+
+<script type="text/babel">
+const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
+  "goal": 25,
+  "palette": "clinical",
+  "chartStyle": "ring",
+  "layout": "stackedBar"
+}/*EDITMODE-END*/;
+
+const PALETTES = {
+  clinical: {
+    name: 'Clinical',
+    accent:  '#2C6E7E',
+    added:   '#C2410C',
+    natural: '#5B8F6B',
+    green:   '#3F8F5C',
+    amber:   '#D97706',
+    red:     '#C0392B',
+  },
+  warm: {
+    name: 'Warm caramel',
+    accent:  '#8B4513',
+    added:   '#B8591A',
+    natural: '#A07A3D',
+    green:   '#67883D',
+    amber:   '#C48A2F',
+    red:     '#B8451F',
+  },
+  cool: {
+    name: 'Cool slate',
+    accent:  '#3A5B8C',
+    added:   '#7C3AED',
+    natural: '#4F94A7',
+    green:   '#4B8878',
+    amber:   '#C79A2B',
+    red:     '#B4485B',
+  },
+};
+
+function App() {
+  const [tweaks, setTweaks] = React.useState(TWEAK_DEFAULTS);
+  const [tweaksOpen, setTweaksOpen] = React.useState(false);
+
+  const [screen, setScreen] = React.useState(() =>
+    localStorage.getItem('sugar-screen') || 'today');
+  const [detailFood, setDetailFood] = React.useState(null);
+  const [user, setUser] = React.useState(null);
+  const [authLoading, setAuthLoading] = React.useState(true);
+  const [log, setLog] = React.useState([]);
+  const [yearEntries, setYearEntries] = React.useState([]);
+
+  const history = React.useMemo(
+    () => aggregateHistory(yearEntries, tweaks.goal),
+    [yearEntries, tweaks.goal]
+  );
+
+  React.useEffect(() => { localStorage.setItem('sugar-screen', screen); }, [screen]);
+
+  React.useEffect(() => {
+    if (!window.sb) { setAuthLoading(false); return; }
+    window.sb.auth.getSession().then(({ data }) => {
+      setUser(data.session?.user ?? null);
+      setAuthLoading(false);
+    });
+    const { data: sub } = window.sb.auth.onAuthStateChange((evt, session) => {
+      setUser(session?.user ?? null);
+      if (evt === 'SIGNED_IN') setScreen('today');
+      if (evt === 'SIGNED_OUT') localStorage.removeItem('sugar-screen');
+    });
+    return () => sub.subscription.unsubscribe();
+  }, []);
+
+  // Hydrate profile + entries on user change
+  React.useEffect(() => {
+    if (!user || !window.sb) {
+      setLog([]);
+      setYearEntries([]);
+      return;
+    }
+    (async () => {
+      const { data: profile, error: pErr } = await window.sb
+        .from('profiles')
+        .select('goal, palette')
+        .eq('user_id', user.id)
+        .maybeSingle();
+      if (pErr) console.error('[profile load]', pErr);
+      else if (profile) setTweaks(t => ({ ...t, goal: profile.goal, palette: profile.palette }));
+
+      const startOfDay = new Date();
+      startOfDay.setHours(0, 0, 0, 0);
+      const yearAgo = new Date(startOfDay);
+      yearAgo.setDate(yearAgo.getDate() - 365);
+
+      const { data: rows, error: eErr } = await window.sb
+        .from('entries')
+        .select('*')
+        .gte('logged_at', yearAgo.toISOString())
+        .order('logged_at', { ascending: true });
+      if (eErr) { console.error('[entries load]', eErr); return; }
+      const startMs = startOfDay.getTime();
+      setYearEntries(rows || []);
+      setLog((rows || []).filter(r => new Date(r.logged_at).getTime() >= startMs));
+    })();
+  }, [user]);
+
+  // Tweaks protocol
+  React.useEffect(() => {
+    const handler = (e) => {
+      if (!e.data || typeof e.data !== 'object') return;
+      if (e.data.type === '__activate_edit_mode') setTweaksOpen(true);
+      if (e.data.type === '__deactivate_edit_mode') setTweaksOpen(false);
+    };
+    window.addEventListener('message', handler);
+    window.parent.postMessage({ type: '__edit_mode_available' }, '*');
+    return () => window.removeEventListener('message', handler);
+  }, []);
+
+  // Debounced profile writes (goal slider can fire fast)
+  const profileWriteTimer = React.useRef(null);
+  const scheduleProfileWrite = React.useCallback((edits) => {
+    if (!user || !window.sb) return;
+    clearTimeout(profileWriteTimer.current);
+    profileWriteTimer.current = setTimeout(async () => {
+      const { error } = await window.sb
+        .from('profiles')
+        .update({ ...edits, updated_at: new Date().toISOString() })
+        .eq('user_id', user.id);
+      if (error) console.error('[profile write]', error);
+    }, 400);
+  }, [user]);
+
+  const setTweak = (key, val) => {
+    setTweaks(t => {
+      const next = { ...t, [key]: val };
+      window.parent.postMessage({ type: '__edit_mode_set_keys', edits: { [key]: val } }, '*');
+      return next;
+    });
+    if (key === 'goal' || key === 'palette') {
+      scheduleProfileWrite({ [key]: val });
+    }
+  };
+
+  const palette = PALETTES[tweaks.palette] || PALETTES.clinical;
+
+  const appendEntry = (row) => {
+    setYearEntries(e => [...e, row]);
+    const startMs = new Date().setHours(0, 0, 0, 0);
+    if (new Date(row.logged_at).getTime() >= startMs) setLog(l => [...l, row]);
+  };
+
+  const dispatch = async (action) => {
+    if (action.type === 'nav') {
+      setScreen(action.screen);
+      if (action.food) setDetailFood(action.food);
+      return;
+    }
+    if (action.type === 'signOut') {
+      window.sb?.auth.signOut();
+      return;
+    }
+    if (!user || !window.sb) return;
+
+    if (action.type === 'quickAdd') {
+      const f = action.food;
+      const { data, error } = await window.sb.from('entries').insert({
+        user_id: user.id,
+        qty: action.qty || 1,
+        food_name: f.name,
+        category: f.cat,
+        serving: f.serving,
+        natural_g: f.nat,
+        added_g: f.add,
+        source: 'builtin',
+        source_ref: f.id,
+      }).select().single();
+      if (error) { console.error('[quickAdd]', error); return; }
+      appendEntry(data);
+      setScreen('today');
+    }
+    if (action.type === 'manualAdd') {
+      const { data, error } = await window.sb.from('entries').insert({
+        user_id: user.id,
+        qty: 1,
+        food_name: action.name,
+        category: 'Snacks',
+        serving: 'Manual entry',
+        natural_g: action.nat,
+        added_g: action.add,
+        source: 'manual',
+      }).select().single();
+      if (error) { console.error('[manualAdd]', error); return; }
+      appendEntry(data);
+      setScreen('today');
+    }
+    if (action.type === 'deleteLog') {
+      const id = action.id;
+      const { error } = await window.sb.from('entries').delete().eq('id', id);
+      if (error) { console.error('[deleteLog]', error); return; }
+      setLog(l => l.filter(x => x.id !== id));
+      setYearEntries(e => e.filter(x => x.id !== id));
+    }
+    if (action.type === 'updateLog') {
+      const { data, error } = await window.sb
+        .from('entries')
+        .update({ qty: action.qty })
+        .eq('id', action.id)
+        .select()
+        .single();
+      if (error) { console.error('[updateLog]', error); return; }
+      setLog(l => l.map(x => x.id === action.id ? data : x));
+      setYearEntries(e => e.map(x => x.id === action.id ? data : x));
+    }
+  };
+
+  const state = {
+    log, goal: tweaks.goal, history, user,
+    chartStyle: tweaks.chartStyle,
+    layout: tweaks.layout,
+  };
+
+  // CSS vars live-bound to palette
+  const cssVars = {
+    '--accent': palette.accent,
+    '--font-sans': "'IBM Plex Sans', -apple-system, system-ui, sans-serif",
+    '--font-mono': "'IBM Plex Mono', ui-monospace, monospace",
+    '--bg': '#F4F5F3',
+    '--surface-1': '#FFFFFF',
+    '--surface-2': '#F1F2EF',
+    '--border': '#E6E7E3',
+    '--text-1': '#16181A',
+    '--text-2': '#666A6E',
+    '--text-3': '#9FA3A7',
+  };
+
+  return (
+    <>
+      <IOSDevice width={402} height={874}>
+        <div className="device-inner" style={cssVars}>
+          {authLoading && <AuthLoading palette={palette}/>}
+          {!authLoading && !user && <SignInScreen dispatch={dispatch} palette={palette}/>}
+          {user && screen === 'today'  && <TodayScreen  state={state} dispatch={dispatch} palette={palette}/>}
+          {user && screen === 'log'    && <LogScreen    state={state} dispatch={dispatch} palette={palette}/>}
+          {user && screen === 'detail' && detailFood && <DetailScreen state={state} dispatch={dispatch} palette={palette} food={detailFood}/>}
+          {user && screen === 'trends' && <TrendsScreen state={state} dispatch={dispatch} palette={palette}/>}
+          {user && screen === 'settings' && <SettingsScreen state={state} dispatch={dispatch} palette={palette} tweaks={tweaks} setTweak={setTweak}/>}
+
+          {/* Tab bar — hidden on detail/log to focus the flow */}
+          {user && (screen === 'today' || screen === 'trends') && (
+            <div className="tabbar">
+              <TabButton active={screen === 'today'} onClick={() => setScreen('today')}
+                icon={Icon.home(screen === 'today' ? palette.accent : 'var(--text-3)')}
+                label="Today" activeColor={palette.accent}/>
+              <TabButton active={false} onClick={() => setScreen('log')}
+                icon={
+                  <div style={{
+                    width: 44, height: 44, borderRadius: 22,
+                    background: palette.accent, display: 'flex',
+                    alignItems: 'center', justifyContent: 'center',
+                    boxShadow: `0 4px 12px ${palette.accent}55`,
+                    marginTop: -8,
+                  }}>{Icon.plus('#fff')}</div>
+                }
+                label="Log" activeColor={palette.accent}/>
+              <TabButton active={screen === 'trends'} onClick={() => setScreen('trends')}
+                icon={Icon.chart(screen === 'trends' ? palette.accent : 'var(--text-3)')}
+                label="Trends" activeColor={palette.accent}/>
+            </div>
+          )}
+        </div>
+      </IOSDevice>
+
+      {tweaksOpen && (
+        <TweaksPanel tweaks={tweaks} setTweak={setTweak} palettes={PALETTES} onClose={() => setTweaksOpen(false)}/>
+      )}
+    </>
+  );
+}
+
+function AuthLoading({ palette }) {
+  return (
+    <div style={{
+      minHeight: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center',
+      background: 'var(--bg)',
+    }}>
+      <div style={{
+        width: 24, height: 24, borderRadius: 999,
+        border: '2.5px solid var(--border)', borderTopColor: palette.accent,
+        animation: 'spin 0.8s linear infinite',
+      }}/>
+      <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
+    </div>
+  );
+}
+
+function TabButton({ active, onClick, icon, label, activeColor }) {
+  return (
+    <button className="tab" onClick={onClick}>
+      {icon}
+      <span className="tab-label" style={{
+        color: active ? activeColor : 'var(--text-3)',
+      }}>{label}</span>
+    </button>
+  );
+}
+
+function TweaksPanel({ tweaks, setTweak, palettes, onClose }) {
+  return (
+    <div className="tweaks-panel">
+      <div className="tweaks-title">
+        <span>Tweaks</span>
+        <button onClick={onClose} style={{
+          background: '#F1F2EF', border: 'none', borderRadius: 999,
+          width: 22, height: 22, cursor: 'pointer', fontSize: 12, color: '#666',
+        }}>×</button>
+      </div>
+
+      <div className="tweak-row">
+        <label>Daily added-sugar goal · {tweaks.goal}g</label>
+        <input type="range" min="15" max="75" step="1"
+          value={tweaks.goal}
+          onChange={e => setTweak('goal', parseInt(e.target.value))}/>
+        <div style={{
+          display: 'flex', justifyContent: 'space-between',
+          fontFamily: 'var(--font-mono)', fontSize: 10, color: '#888', marginTop: 2,
+        }}>
+          <span>15g</span><span>25g (WHO)</span><span>36g (AHA men)</span><span>75g</span>
+        </div>
+      </div>
+
+      <div className="tweak-row">
+        <label>Palette</label>
+        <div className="palette-swatches">
+          {Object.entries(palettes).map(([k, p]) => (
+            <button key={k} className={tweaks.palette === k ? 'on' : ''}
+              onClick={() => setTweak('palette', k)} title={p.name}>
+              <span style={{ background: p.accent }}/>
+              <span style={{ background: p.added }}/>
+              <span style={{ background: p.natural }}/>
+              <span style={{ background: p.green }}/>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="tweak-row">
+        <label>Today's hero chart</label>
+        <div className="seg">
+          <button className={tweaks.chartStyle === 'ring' ? 'on' : ''}
+            onClick={() => setTweak('chartStyle', 'ring')}>Ring</button>
+          <button className={tweaks.chartStyle === 'bar' ? 'on' : ''}
+            onClick={() => setTweak('chartStyle', 'bar')}>Bar</button>
+        </div>
+      </div>
+
+      <div className="tweak-row" style={{ marginBottom: 0 }}>
+        <label>Dashboard layout</label>
+        <div className="seg">
+          <button className={tweaks.layout === 'stackedBar' ? 'on' : ''}
+            onClick={() => setTweak('layout', 'stackedBar')}>Composition bar</button>
+          <button className={tweaks.layout === 'compact' ? 'on' : ''}
+            onClick={() => setTweak('layout', 'compact')}>Compact</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+</body>
+</html>
